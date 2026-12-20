@@ -1,0 +1,82 @@
+/**
+ * API JSON - Pencarian Lokasi OB LM Staging (SPX Express)
+ * Spreadsheet : Lokasi OB LM Staging
+ * Kolom       : Sort Code | Nama Hub | Station | Staging Trip | Dock | Secondary | Catatan
+ */
+
+const SPREADSHEET_ID = '1iGuFQEKpTM87MMlweJes6_Q8nZmGV50LRkq84N5xcwM';
+const SHEET_NAME = 'Summary Sortcode [26.11]';
+
+function doGet() {
+  const result = getStagingData();
+  return ContentService
+    .createTextOutput(JSON.stringify(result))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getStagingData() {
+  try {
+    let ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!ss) {
+      ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    }
+
+    let sheet = ss.getSheetByName(SHEET_NAME);
+    if (!sheet) {
+      sheet = ss.getSheets()[0];
+    }
+
+    if (!sheet) {
+      return {
+        status: 'error',
+        message: 'Sheet tidak ditemukan.',
+        data: []
+      };
+    }
+
+    const values = sheet.getDataRange().getDisplayValues();
+    if (values.length < 2) {
+      return {
+        status: 'success',
+        sheetName: sheet.getName(),
+        total: 0,
+        data: []
+      };
+    }
+
+    const rows = [];
+    for (let i = 1; i < values.length; i++) {
+      const r = values[i];
+      const sortCode = (r[0] || '').trim();
+      const namaHub = (r[1] || '').trim();
+
+      // Lewati baris kosong
+      if (!sortCode && !namaHub) continue;
+
+      rows.push({
+        sortCode: sortCode,
+        namaHub: namaHub,
+        station: (r[2] || '').trim(),
+        stagingTrip: (r[3] || '').trim(),
+        dock: (r[4] || '').trim(),
+        secondary: (r[5] || '').trim(),
+        catatan: (r[6] || '').trim()
+      });
+    }
+
+    return {
+      status: 'success',
+      sheetName: sheet.getName(),
+      total: rows.length,
+      updatedAt: new Date().toISOString(),
+      data: rows
+    };
+
+  } catch (err) {
+    return {
+      status: 'error',
+      message: err.toString(),
+      data: []
+    };
+  }
+}
