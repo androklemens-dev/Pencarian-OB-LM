@@ -1,82 +1,337 @@
-/**
- * API JSON - Pencarian Lokasi OB LM Staging (SPX Express)
- * Spreadsheet : Lokasi OB LM Staging
- * Kolom       : Sort Code | Nama Hub | Station | Staging Trip | Dock | Secondary | Catatan
- */
-
-const SPREADSHEET_ID = '1iGuFQEKpTM87MMlweJes6_Q8nZmGV50LRkq84N5xcwM';
-const SHEET_NAME = 'Summary Sortcode [26.11]';
-
-function doGet() {
-  const result = getStagingData();
-  return ContentService
-    .createTextOutput(JSON.stringify(result))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-
-function getStagingData() {
-  try {
-    let ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (!ss) {
-      ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pencarian Lokasi OB LM Staging - SPX Express</title>
+  <style>
+    :root {
+      --primary: #ee4d2d;
+      --primary-dark: #d73211;
+      --bg: #f5f6fa;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
     }
 
-    let sheet = ss.getSheetByName(SHEET_NAME);
-    if (!sheet) {
-      sheet = ss.getSheets()[0];
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 40px;
     }
 
-    if (!sheet) {
-      return {
-        status: 'error',
-        message: 'Sheet tidak ditemukan.',
-        data: []
-      };
+    header {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: #fff;
+      padding: 20px 16px 28px;
+      text-align: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
     }
 
-    const values = sheet.getDataRange().getDisplayValues();
-    if (values.length < 2) {
-      return {
-        status: 'success',
-        sheetName: sheet.getName(),
-        total: 0,
-        data: []
-      };
+    header h1 { font-size: 1.25rem; font-weight: 700; }
+    header p { font-size: 0.85rem; opacity: 0.92; margin-top: 4px; }
+
+    .container {
+      max-width: 960px;
+      margin: -16px auto 0;
+      padding: 0 12px;
     }
 
-    const rows = [];
-    for (let i = 1; i < values.length; i++) {
-      const r = values[i];
-      const sortCode = (r[0] || '').trim();
-      const namaHub = (r[1] || '').trim();
+    .search-box {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
 
-      // Lewati baris kosong
-      if (!sortCode && !namaHub) continue;
+    .search-row {
+      display: flex;
+      gap: 8px;
+    }
 
-      rows.push({
-        sortCode: sortCode,
-        namaHub: namaHub,
-        station: (r[2] || '').trim(),
-        stagingTrip: (r[3] || '').trim(),
-        dock: (r[4] || '').trim(),
-        secondary: (r[5] || '').trim(),
-        catatan: (r[6] || '').trim()
+    input[type="text"] {
+      flex: 1;
+      padding: 11px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(238, 77, 45, 0.15);
+    }
+
+    button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0 16px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:hover { background: var(--primary-dark); }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .filters {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      background: #f3f4f6;
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+
+    .chip.active {
+      background: #fff0ed;
+      color: var(--primary-dark);
+      border-color: var(--primary);
+    }
+
+    .table-wrap {
+      margin-top: 14px;
+      background: var(--card);
+      border-radius: 12px;
+      overflow-x: auto;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    th {
+      background: #fafafa;
+      font-weight: 700;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      color: var(--muted);
+      position: sticky;
+      top: 0;
+    }
+
+    tr:hover td { background: #fff9f8; }
+
+    .badge-dock {
+      display: inline-block;
+      background: #e0f2fe;
+      color: #0369a1;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-weight: 700;
+    }
+
+    .status {
+      text-align: center;
+      padding: 36px 16px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .error { color: #b91c1c; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Pencarian Lokasi OB LM Staging</h1>
+    <p>SPX Express • Terhubung langsung ke Google Sheets</p>
+  </header>
+
+  <main class="container">
+    <section class="search-box">
+      <div class="search-row">
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="Cari Sort Code, Nama Hub, Station, Trip, Dock, atau Catatan..."
+          autocomplete="off"
+        />
+        <button id="refreshBtn" type="button">Refresh</button>
+      </div>
+
+      <div class="meta-row">
+        <div class="filters" id="secondaryFilters">
+          <span class="chip active" data-value="ALL">Semua</span>
+        </div>
+        <span id="infoText">Memuat data...</span>
+      </div>
+    </section>
+
+    <section class="table-wrap" id="resultContainer">
+      <div class="status">Sedang mengambil data dari Google Sheets...</div>
+    </section>
+  </main>
+
+  <script>
+    // GANTI dengan URL Web App Apps Script kamu yang berakhiran /exec
+    const API_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_KAMU/exec';
+
+    let allData = [];
+    let activeSecondary = 'ALL';
+
+    const searchInput = document.getElementById('searchInput');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const resultContainer = document.getElementById('resultContainer');
+    const infoText = document.getElementById('infoText');
+    const secondaryFilters = document.getElementById('secondaryFilters');
+
+    function escapeHtml(text) {
+      return String(text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function loadData() {
+      infoText.textContent = 'Memuat data...';
+      resultContainer.innerHTML = '<div class="status">Sedang mengambil data dari Google Sheets...</div>';
+
+      try {
+        const response = await fetch(API_URL, { redirect: 'follow' });
+        if (!response.ok) {
+          throw new Error('HTTP ' + response.status);
+        }
+
+        const payload = await response.json();
+        if (payload.status !== 'success') {
+          throw new Error(payload.message || 'Gagal membaca data sheet.');
+        }
+
+        allData = payload.data || [];
+        buildSecondaryFilters(allData);
+        renderTable();
+      } catch (err) {
+        infoText.textContent = 'Gagal memuat data';
+        resultContainer.innerHTML =
+          '<div class="status error">Gagal mengambil data: ' + escapeHtml(err.message) + '</div>';
+      }
+    }
+
+    function buildSecondaryFilters(data) {
+      const unique = [...new Set(data.map(item => item.secondary).filter(Boolean))].sort();
+      secondaryFilters.innerHTML = '<span class="chip active" data-value="ALL">Semua</span>';
+
+      unique.forEach(sec => {
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        chip.dataset.value = sec;
+        chip.textContent = sec;
+        secondaryFilters.appendChild(chip);
+      });
+
+      activeSecondary = 'ALL';
+
+      secondaryFilters.querySelectorAll('.chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          secondaryFilters.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+          chip.classList.add('active');
+          activeSecondary = chip.dataset.value;
+          renderTable();
+        });
       });
     }
 
-    return {
-      status: 'success',
-      sheetName: sheet.getName(),
-      total: rows.length,
-      updatedAt: new Date().toISOString(),
-      data: rows
-    };
+    function renderTable() {
+      const keyword = searchInput.value.trim().toLowerCase();
 
-  } catch (err) {
-    return {
-      status: 'error',
-      message: err.toString(),
-      data: []
-    };
-  }
-}
+      const filtered = allData.filter(item => {
+        const matchSecondary = activeSecondary === 'ALL' || item.secondary === activeSecondary;
+        if (!matchSecondary) return false;
+
+        if (!keyword) return true;
+        const combined = [
+          item.sortCode,
+          item.namaHub,
+          item.station,
+          item.stagingTrip,
+          item.dock,
+          item.secondary,
+          item.catatan
+        ].join(' ').toLowerCase();
+
+        return combined.includes(keyword);
+      });
+
+      infoText.textContent = `Menampilkan ${filtered.length} dari ${allData.length} hub`;
+
+      if (filtered.length === 0) {
+        resultContainer.innerHTML = '<div class="status">Data tidak ditemukan.</div>';
+        return;
+      }
+
+      const rowsHtml = filtered.map(item => `
+        <tr>
+          <td><strong>${escapeHtml(item.sortCode)}</strong></td>
+          <td>${escapeHtml(item.namaHub)}</td>
+          <td>${escapeHtml(item.station)}</td>
+          <td>${escapeHtml(item.stagingTrip)}</td>
+          <td><span class="badge-dock">${escapeHtml(item.dock || '-')}</span></td>
+          <td>${escapeHtml(item.secondary)}</td>
+          <td>${escapeHtml(item.catatan || '-')}</td>
+        </tr>
+      `).join('');
+
+      resultContainer.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Sort Code</th>
+              <th>Nama Hub</th>
+              <th>Station</th>
+              <th>Trip</th>
+              <th>Dock</th>
+              <th>Secondary</th>
+              <th>Catatan</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      `;
+    }
+
+    searchInput.addEventListener('input', renderTable);
+    refreshBtn.addEventListener('click', loadData);
+
+    loadData();
+  </script>
+</body>
+</html>
